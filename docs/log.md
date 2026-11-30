@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-01 — Lane-scan fix (T-2981)
+
+### Fix: Jobicy sends only its own geo slugs, so a city-located search no longer fails with 400 (T-2981)
+
+**Symptom.** `JobicyService.scrape` (`packages/plugins/source-jobicy/src/jobicy.service.ts:43-45` on develop `6c10f9d8`) sent `input.location` verbatim as the API's `geo` parameter. The Jobicy API accepts only its own slugs (the `geoSlug` list from `GET https://jobicy.com/api/v2/remote-jobs?get=locations`: `anywhere`, `apac`, `emea`, `latam`, `europe`, `usa`, `uk`, `germany`, `hong-kong`, …, 55 in all), or a comma-separated list of them; `geo=New York` and `geo=london` answer HTTP 400 "Invalid 'geo' value" (checked by hand on 2026-12-01; `usa`, `germany` and `remote` answer 200). The catch at `jobicy.service.ts:72-74` turned that into 0 jobs and a `bad_input` diagnostic with an error log. Jobicy is in the default remote fan-out, so every search whose location is a city or free text (`New York`, `London`, `Berlin, Germany`) lost all Jobicy jobs: `POST /api/jobs/search` with `{"searchTerm":"engineer","location":"New York","siteType":["jobicy"]}` returned count 0.
+
+**Fix.** `jobicy.constants.ts` gets `JOBICY_GEO_SLUGS`, a static copy of the 55 slugs, and `JOBICY_GEO_ALIASES` (`united states`, `us`, `america` → `usa`; `united kingdom`, `great britain`, `england` → `uk`; `remote`, `worldwide` → `anywhere`). A new exported helper `jobicyGeo(location)` in `jobicy.service.ts` lower-cases and trims the location, collapses whitespace and turns spaces into `-`, and returns the slug when it is known or has an alias; otherwise it tries the last comma-separated part (the country) the same way, and returns `undefined` when nothing matches. The aliases are a `Map`, so a location such as `constructor` cannot hit an object prototype key. `scrape` sets `geo` only when the helper returns a slug; a dropped location is logged at debug level and the search runs without a location filter. The README Jobicy section says so.
+
+**Validation.** New `packages/plugins/source-jobicy/__tests__/jobicy.service.spec.ts` (the package had no unit test; HTTP is mocked through `createHttpClient`, no live calls), 33 tests: the service sends no `geo` for `New York` and still returns the job, logs the dropped location at debug level, sends `germany` for `Germany` and `Berlin, Germany`, `usa` for `United States`, and no `geo` without a location; 26 `jobicyGeo` cases (slugs in any case and spacing, every alias, `Austin, TX, US`, `London, United Kingdom`, `Lisbon,Portugal`, and no slug for `New York`, `london`, `New York, NY`, `Berlin, `, blank, `constructor`, `toString`, `undefined`, `null`); and one mapping test for a sample job (id, title, company, URL, date, remote flag, level, industry, yearly EUR compensation, plain-text description, email). On develop 31 fail and 2 pass (no location, mapping); all 33 pass now. `tsc -p tsconfig.typecheck.json`, `tsc -p apps/api/tsconfig.build.json` and `nest build` are clean.
+
+**Files:** `packages/plugins/source-jobicy/src/{jobicy.constants,jobicy.service}.ts`, `packages/plugins/source-jobicy/__tests__/jobicy.service.spec.ts` (new), `README.md`, `docs/log.md`.
+
 ## 2026-11-28 — Lane-scan fix (T-2883)
 
 ### Fix: `POST /api/jobs/analyze` applies the `careerLevels` filter like `/search` (T-2883)
