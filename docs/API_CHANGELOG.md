@@ -1,5 +1,11 @@
 # API Changelog
 
+### [Unreleased] - 2026-12-01
+
+#### Fixed
+
+- **A `companyDomain` given without a scheme but with a path resolves to its plugin** (T-2984). Before, `companyDomain: ["buildcover.com/careers"]` kept the path in the derived token (`buildcover_com/careers`), matched no plugin and the search was a 400, while `https://buildcover.com/careers` and `buildcover.com` both worked. Now a port, path, query or fragment is dropped whether or not the value has a scheme, for derived tokens and for domains a plugin declares alike. A bare domain resolves as before, and an error message for an unresolved domain names the token derived from its host only.
+
 ### [Unreleased] - 2026-11-28
 
 #### Fixed

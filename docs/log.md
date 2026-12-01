@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-01 — Lane-scan fix (T-2984)
+
+### Fix: a `companyDomain` without a scheme drops its path and resolves to its plugin (T-2984)
+
+**Symptom.** `extractHost` in `packages/common/src/utils/site-from-domain.ts:9-17` (develop `6c10f9d8`) parsed the input with `URL` only when it started with `http://`, `https://` or `//`; anything else came back trimmed with its path, query or port still on it, although `normalizeCompanyHost` (`:21-22`) and `deriveSiteToken` (`:39`) document "scheme and path stripped". `JobsService.resolveCompanyDomains` (`apps/api/src/jobs/jobs.service.ts:1722`) resolves each entry with `this.registry.siteForDomain(trimmed) ?? siteFromDomain(trimmed)`, and both build on `extractHost` (the registry through `normalizeCompanyHost`, `packages/plugin/src/registry/plugin-registry.service.ts:42,64`). So `companyDomain: ["buildcover.com/careers"]` derived the token `buildcover_com/careers`, matched no plugin and the search was a 400, while `https://buildcover.com/careers` and `buildcover.com` both reached the buildcover plugin. A declared domain (Spec 5086) given as `stokespace.com/careers` missed the registry index the same way.
+
+**Fix.** When the input has no scheme, `extractHost` now parses `https://${trimmed}` and returns `url.hostname`, which drops a port, path, query or fragment. If parsing fails (an empty string, a value with a space), it returns the trimmed string as before. A bare domain gives the same host as before: all 133 inline `companyDomains` entries in `packages/plugins` normalize to the same value under the old and the new code, so the registry's declared-domain index is unchanged. `jobs.service.ts` and the `ScraperInputDto` validation are not changed.
+
+**Validation.** 6 new tests; 5 fail on develop and pass now. `packages/common/__tests__/site-from-domain.spec.ts`: `siteFromDomain('buildcover.com/careers')` is `Site.BUILDCOVER`, `'www.vightaero.com/join-us/'` is `Site.VIGHTAERO` and `'  hyl.io/jobs?team=eng#open  '` is `Site.HYL_IO`; `deriveSiteToken('buildcover.com/careers')` is `buildcover`; `normalizeCompanyHost('Acme.com/jobs?x=1')` is `acme.com` (with port, fragment and `www.` forms); an unparsable value is still returned trimmed (guard, passes before and after). `packages/plugin/__tests__/plugin-registry-domains.spec.ts`: a declared `divergent.us` resolves from `divergent.us/careers`. `apps/api/src/jobs/__tests__/jobs.service.spec.ts`: `searchJobs` with `companyDomain: ['buildcover.com/careers', 'www.stokespace.com/careers/']` scrapes both plugins (a 400 on develop). The existing `hyl.io`, `www.buildcover.com`, unknown-domain and `divergent.us` / `nuro.ai` cases are unchanged and pass.
+
+**Files:** `packages/common/src/utils/site-from-domain.ts`, `packages/common/__tests__/site-from-domain.spec.ts`, `packages/plugin/__tests__/plugin-registry-domains.spec.ts`, `apps/api/src/jobs/__tests__/jobs.service.spec.ts`, `docs/API_CHANGELOG.md` (Fixed entry), `docs/log.md`.
+
 ## 2026-11-28 — Lane-scan fix (T-2883)
 
 ### Fix: `POST /api/jobs/analyze` applies the `careerLevels` filter like `/search` (T-2883)

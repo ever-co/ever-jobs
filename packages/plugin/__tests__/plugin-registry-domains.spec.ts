@@ -37,6 +37,14 @@ describe('PluginRegistry.siteForDomain (Spec 5086)', () => {
     expect(registry.siteForDomain('divergent3d.com')).toBe(Site.DIVERGENT);
   });
 
+  it('resolves a declared domain given without a scheme but with a path (T-2984)', () => {
+    const registry = new PluginRegistry();
+    registry.register(meta(Site.DIVERGENT, ['divergent.us']), scraper);
+
+    expect(registry.siteForDomain('divergent.us/careers')).toBe(Site.DIVERGENT);
+    expect(registry.siteForDomain('www.divergent.us/careers?team=eng')).toBe(Site.DIVERGENT);
+  });
+
   it('returns undefined for an undeclared or empty domain', () => {
     const registry = new PluginRegistry();
     registry.register(meta(Site.STOKE_SPACE, ['stokespace.com']), scraper);

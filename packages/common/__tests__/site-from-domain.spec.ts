@@ -41,6 +41,14 @@ describe('siteFromDomain', () => {
   it('strips a leading www.', () => {
     expect(siteFromDomain('www.buildcover.com')).toBe(Site.BUILDCOVER);
   });
+
+  it('drops the path of a domain given without a scheme (T-2984)', () => {
+    // The same domains with a scheme already resolved; without one the path
+    // stayed in the token ('buildcover_com/careers') and matched no plugin.
+    expect(siteFromDomain('buildcover.com/careers')).toBe(Site.BUILDCOVER);
+    expect(siteFromDomain('www.vightaero.com/join-us/')).toBe(Site.VIGHTAERO);
+    expect(siteFromDomain('  hyl.io/jobs?team=eng#open  ')).toBe(Site.HYL_IO);
+  });
 });
 
 describe('deriveSiteToken', () => {
@@ -48,6 +56,11 @@ describe('deriveSiteToken', () => {
     expect(deriveSiteToken('buildcover.com')).toBe('buildcover');
     expect(deriveSiteToken('hyl.io')).toBe('hyl_io');
     expect(deriveSiteToken('not-a-registered-plugin.io')).toBe('not-a-registered-plugin_io');
+  });
+
+  it('derives the token from the host of a domain given without a scheme (T-2984)', () => {
+    expect(deriveSiteToken('buildcover.com/careers')).toBe('buildcover');
+    expect(deriveSiteToken('divergent.us/careers')).toBe('divergent_us');
   });
 });
 
@@ -62,5 +75,18 @@ describe('normalizeCompanyHost', () => {
   it('keeps non-.com suffixes intact', () => {
     expect(normalizeCompanyHost('https://divergent.us/careers')).toBe('divergent.us');
     expect(normalizeCompanyHost('nuro.ai')).toBe('nuro.ai');
+  });
+
+  it('drops the path, query, port and fragment of a domain given without a scheme (T-2984)', () => {
+    expect(normalizeCompanyHost('Acme.com/jobs?x=1')).toBe('acme.com');
+    expect(normalizeCompanyHost('www.stokespace.com/careers/')).toBe('stokespace.com');
+    expect(normalizeCompanyHost('acme.com:8443/jobs#open')).toBe('acme.com');
+    expect(normalizeCompanyHost('nuro.ai/careers')).toBe('nuro.ai');
+  });
+
+  it('keeps the trimmed string when the input cannot be parsed as a host', () => {
+    expect(normalizeCompanyHost('')).toBe('');
+    expect(normalizeCompanyHost('   ')).toBe('');
+    expect(normalizeCompanyHost(' not a domain ')).toBe('not a domain');
   });
 });
