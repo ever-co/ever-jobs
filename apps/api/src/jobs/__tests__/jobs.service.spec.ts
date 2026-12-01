@@ -736,17 +736,93 @@ describe('JobsService', () => {
       expect((greenhouse.scrape as jest.Mock).mock.calls[0][0].companySlug).toBe('stripe');
     });
 
-    it('should not send board "embed" for a Greenhouse embed companyUrl without ?for= (T-2983)', async () => {
+    // T-3007 — a companyUrl on an ATS board host that names no board used to
+    // reach the plugin with no `companySlug`, which requests nothing, so the
+    // search succeeded with 0 jobs (reason `empty`), indistinguishable from an
+    // empty board. It is a 400 naming the host, never echoing the URL (a
+    // Greenhouse embed link carries a token).
+    it.each([
+      [
+        'a Greenhouse embed URL without ?for=',
+        { companyUrl: 'https://job-boards.greenhouse.io/embed/job_app?token=s3cr3t' },
+        Site.GREENHOUSE,
+        'job-boards.greenhouse.io',
+      ],
+      [
+        'a Greenhouse embed URL with a blank ?for=',
+        { companyUrl: 'https://boards.greenhouse.io/embed/job_board?for=%20%20&token=s3cr3t' },
+        Site.GREENHOUSE,
+        'boards.greenhouse.io',
+      ],
+      [
+        'a bare Lever board host',
+        { companyUrl: 'https://jobs.lever.co/' },
+        Site.LEVER,
+        'jobs.lever.co',
+      ],
+      [
+        'a Greenhouse embed URL without ?for= with siteType [greenhouse]',
+        { companyUrl: 'https://boards.greenhouse.io/embed/job_board?token=s3cr3t', siteType: [Site.GREENHOUSE] },
+        Site.GREENHOUSE,
+        'boards.greenhouse.io',
+      ],
+    ] as const)(
+      'should answer 400 for %s and request no board (T-3007)',
+      async (_label, fields, site, host) => {
+        const scraper = makeScraper([{ title: 'ATS job' }]);
+        const service = createService([[site, scraper]]);
+
+        const input = new ScraperInputDto({ searchTerm: 'engineer', ...fields } as Partial<ScraperInputDto>);
+        const err = await service.searchJobsWithDiagnostics(input).then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+
+        expect(err).toBeInstanceOf(BadRequestException);
+        const message = (err as Error).message;
+        expect(message).toContain(`\`${host}\``);
+        expect(message).toContain('names no board');
+        expect(message).toContain('companySlug');
+        if (site === Site.GREENHOUSE) expect(message).toContain('?for=<board>');
+        expect(message).not.toContain('s3cr3t');
+        expect(message).not.toContain('token');
+        expect(scraper.scrape).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should still scrape a companyUrl that names no board when companySlug is explicit (T-3007)', async () => {
       const greenhouse = makeScraper([{ title: 'Greenhouse job' }]);
       const service = createService([[Site.GREENHOUSE, greenhouse]]);
 
       const input = new ScraperInputDto({
         searchTerm: 'engineer',
-        companyUrl: 'https://job-boards.greenhouse.io/embed/job_app?token=1',
+        companyUrl: 'https://boards.greenhouse.io/embed/job_board',
+        companySlug: 'stripe',
+      });
+      const { jobs } = await service.searchJobsWithDiagnostics(input);
+
+      expect(greenhouse.scrape).toHaveBeenCalledTimes(1);
+      expect((greenhouse.scrape as jest.Mock).mock.calls[0][0].companySlug).toBe('stripe');
+      expect(jobs.length).toBe(1);
+    });
+
+    it('should not reject a companyUrl that names no board when more than one site is selected (T-3007)', async () => {
+      const greenhouse = makeScraper([{ title: 'Greenhouse job' }]);
+      const ashby = makeScraper([{ title: 'Ashby job' }]);
+      const service = createService([
+        [Site.GREENHOUSE, greenhouse],
+        [Site.ASHBY, ashby],
+      ]);
+
+      const input = new ScraperInputDto({
+        searchTerm: 'engineer',
+        siteType: [Site.GREENHOUSE, Site.ASHBY],
+        companyUrl: 'https://boards.greenhouse.io/embed/job_board',
       });
       await service.searchJobsWithDiagnostics(input);
 
-      expect(greenhouse.scrape).toHaveBeenCalled();
+      expect(greenhouse.scrape).toHaveBeenCalledTimes(1);
+      expect(ashby.scrape).toHaveBeenCalledTimes(1);
       expect((greenhouse.scrape as jest.Mock).mock.calls[0][0].companySlug).toBeUndefined();
     });
 
