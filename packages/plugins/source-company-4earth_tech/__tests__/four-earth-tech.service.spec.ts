@@ -22,26 +22,12 @@ jest.mock('@ever-jobs/common', () => {
 
 import { FourEarthTechService } from '../src/four-earth-tech.service';
 import { FOUR_EARTH_TECH_ALLOWED_HOSTS } from '../src/four-earth-tech.constants';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 function respondWith(shell: unknown, chunk?: unknown): void {
   getMock.mockReset();
   getMock.mockResolvedValueOnce({ data: shell });
   if (chunk !== undefined) getMock.mockResolvedValueOnce({ data: chunk });
-}
-
-/**
- * Best of three wall-clock runs, in ms. One run can overshoot a small budget
- * on a throttled CI pod (CFS quota, GC pause); a super-linear regex overshoots
- * it on every run, by orders of magnitude.
- */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
 }
 
 describe('FourEarthTechService', () => {
@@ -189,11 +175,13 @@ describe('FourEarthTechService', () => {
   describe('ReDoS hardening (Spec 1689)', () => {
     type Parser = { scalarField(objText: string, key: string): string | null };
 
-    it('scalarField stays linear on 64 backslashes before a line break', () => {
-      const text = `{title:"${'\\'.repeat(64)}\n"}`;
+    it('scalarField stays linear on a run of backslashes before a line break', () => {
+      const text = (size: number) => `{title:"${'\\'.repeat(size)}\n"}`;
       const parser = service as unknown as Parser;
-      expect(bestOf3Ms(() => parser.scalarField(text, 'title'))).toBeLessThan(50);
-      expect(parser.scalarField(text, 'title')).toBeNull();
+      // 64 backslashes pinned the fork's regex for hours (exponential)
+      expect(parser.scalarField(text(64), 'title')).toBeNull();
+      // growth, not a millisecond budget (T-3019)
+      expectLinearGrowth(text, (objText) => parser.scalarField(objText, 'title'), { n: 2000 });
     });
 
     it('scalarField still unescapes quotes and backslashes', () => {

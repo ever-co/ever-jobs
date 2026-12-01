@@ -16,6 +16,7 @@ jest.mock('@ever-jobs/common', () => {
 
 import { TauRoboticsService } from '../src/tau-robotics.service';
 import { TAU_ROBOTICS_ALLOWED_HOSTS } from '../src/tau-robotics.constants';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 function respondWith(careers: string, apply: string | Error): void {
   getMock.mockImplementation((url: string) => {
@@ -25,21 +26,6 @@ function respondWith(careers: string, apply: string | Error): void {
     }
     return Promise.resolve({ data: careers });
   });
-}
-
-/**
- * Best of three wall-clock runs, in ms. One run can overshoot a small budget
- * on a throttled CI pod (CFS quota, GC pause); a super-linear regex overshoots
- * it on every run, by orders of magnitude.
- */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
 }
 
 describe('TauRoboticsService', () => {
@@ -156,18 +142,20 @@ describe('TauRoboticsService', () => {
     };
     const parser = () => service as unknown as Parser;
 
-    it('literalArray stays linear on 40 items with no reachable closing bracket', () => {
-      const items = Array.from({ length: 40 }, (_, i) => `'item ${i}'`).join(', ');
-      const literal = `{ requirements: [${items}, "see [1" }`;
-      expect(bestOf3Ms(() => parser().literalArray(literal, 'requirements'))).toBeLessThan(50);
-      expect(parser().literalArray(literal, 'requirements')).toBeUndefined();
+    // 40 items pinned the fork's array regex (exponential: 22 items took 42 s);
+    // the growth checks replace millisecond budgets (T-3019)
+    const items = (count: number) => Array.from({ length: count }, (_, i) => `'item ${i}'`).join(', ');
+
+    it('literalArray stays linear on items with no reachable closing bracket', () => {
+      const literal = (count: number) => `{ requirements: [${items(count)}, "see [1" }`;
+      expect(parser().literalArray(literal(40), 'requirements')).toBeUndefined();
+      expectLinearGrowth(literal, (text) => parser().literalArray(text, 'requirements'), { n: 250 });
     });
 
-    it('literalArray stays linear on 40 items with no closing bracket at all', () => {
-      const items = Array.from({ length: 40 }, (_, i) => `'item ${i}'`).join(', ');
-      const literal = `{ requirements: [${items} }`;
-      expect(bestOf3Ms(() => parser().literalArray(literal, 'requirements'))).toBeLessThan(50);
-      expect(parser().literalArray(literal, 'requirements')).toBeUndefined();
+    it('literalArray stays linear on items with no closing bracket at all', () => {
+      const literal = (count: number) => `{ requirements: [${items(count)} }`;
+      expect(parser().literalArray(literal(40), 'requirements')).toBeUndefined();
+      expectLinearGrowth(literal, (text) => parser().literalArray(text, 'requirements'), { n: 250 });
     });
 
     it('literalArray keeps bracketed and double-quoted items', () => {
@@ -180,12 +168,14 @@ describe('TauRoboticsService', () => {
     });
 
     it('parses a ROLES entry whose array holds a double-quoted bracket', () => {
-      const items = Array.from({ length: 40 }, (_, i) => `'req ${i}'`).join(', ');
-      const js = `const ROLES = {\n  'world-models': {\n    title: 'T',\n    requirements: [${items}, "see [1]"],\n  },\n};`;
-      expect(bestOf3Ms(() => parser().parseRolesLiteral(js))).toBeLessThan(50);
-      const roles = parser().parseRolesLiteral(js);
+      const rolesJs = (count: number) => {
+        const reqs = Array.from({ length: count }, (_, i) => `'req ${i}'`).join(', ');
+        return `const ROLES = {\n  'world-models': {\n    title: 'T',\n    requirements: [${reqs}, "see [1]"],\n  },\n};`;
+      };
+      const roles = parser().parseRolesLiteral(rolesJs(40));
       expect(roles.get('world-models')?.requirements).toHaveLength(41);
       expect(roles.get('world-models')?.requirements?.[40]).toBe('see [1]');
+      expectLinearGrowth(rolesJs, (js) => parser().parseRolesLiteral(js), { n: 1000 });
     });
 
     it('treats an apply.js literal over the size cap as absent', () => {
