@@ -643,8 +643,9 @@ export class JobsService implements OnModuleInit {
     let effectiveSites = this.buildEffectiveSites(input.siteType, resolvedSites);
 
     // If no explicit site is selected, fall back to an unambiguous canonical
-    // ATS board URL in `companyUrl`. The host selects the plugin and the first
-    // path segment provides `companySlug` when it is not already set.
+    // ATS board URL in `companyUrl`. The host selects the plugin and the board
+    // slug (the first path segment, or `?for=` on a Greenhouse `/embed/` URL)
+    // provides `companySlug` when it is not already set.
     const companyUrlFallback = resolveCompanyUrl(input.companyUrl);
     if (effectiveSites.length === 0 && companyUrlFallback.site) {
       effectiveSites = [companyUrlFallback.site];

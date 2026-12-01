@@ -17,6 +17,18 @@
 
 **Files:** `apps/api/src/jobs/{search-completeness,jobs.controller,jobs.resolver}.ts`, `apps/api/src/jobs/__tests__/{search-completeness,jobs.resolver.cache-bound,jobs.controller}.spec.ts`, `.specify/specs/5164-search-deadline-override/spec.md` (amended cache-write guard), `docs/API_CHANGELOG.md` (Fixed entry), `docs/log.md`.
 
+### Lane-scan fix (T-2983)
+
+### Fix: a Greenhouse embed `companyUrl` searches the `?for=` board, not the board `embed` (T-2983)
+
+**Symptom.** `resolveCompanyUrl` (`packages/common/src/utils/site-from-url.ts:13-14` on develop `6c10f9d8`) maps `boards.greenhouse.io` and `job-boards.greenhouse.io` to `Site.GREENHOUSE` and takes the first non-empty path segment as the slug (`:60-65`). `JobsService` selects that site and sets `input.companySlug` from the slug (`apps/api/src/jobs/jobs.service.ts:648-664`), and the Greenhouse plugin fetches `${GREENHOUSE_API_URL}/${encodeURIComponent(companySlug)}/jobs` (`packages/plugins/source-ats-greenhouse/src/greenhouse.service.ts:86`). Career pages often link Greenhouse as `https://boards.greenhouse.io/embed/job_board?for=<slug>` or `job-boards.greenhouse.io/embed/job_app?for=<slug>&token=...`, so such a `companyUrl` queried the board `embed`, which is a 404, and the search returned 0 jobs with `bad_input`, while `https://boards.greenhouse.io/stripe` returned the board's jobs.
+
+**Fix.** On the two Greenhouse hosts only, when the first path segment is `embed`, `resolveCompanyUrl` takes the slug from the trimmed `for` query parameter. Without a non-empty `for` it returns `{ site }` with no slug, so the plugin logs its missing-slug warning instead of querying `embed`. Other hosts and non-embed Greenhouse paths are unchanged (a Lever or Ashby path starting with `embed` still gives the slug `embed`, and `?for=` on a non-embed Greenhouse path is ignored). The JSDoc lists the embed examples. `jobs.service.ts` and the plugin need no change: a missing slug already leaves `companySlug` unset.
+
+**Validation.** 5 new tests; 4 fail on develop and pass now. `packages/common/__tests__/site-from-url.spec.ts`: `/embed/job_board?for=stripe` and `job-boards.greenhouse.io/embed/job_app?for=acme&token=1` give `{ site: GREENHOUSE, slug }` (a padded `for` is trimmed), and `/embed/job_board` without `for`, with `?token=1` only, `for=` empty or blank give `{ site: GREENHOUSE }` with no `slug` key (2 fail on develop with slug `embed`); `?for=` is read only on the Greenhouse `/embed/` path (guard, passes before and after). `apps/api/src/jobs/__tests__/jobs.service.spec.ts`: an embed `companyUrl` reaches the Greenhouse scraper with `companySlug: 'stripe'`, and one without `for` reaches it with no `companySlug` (2 fail on develop with `embed`). The existing `resolveCompanyUrl` and Spec 5096 `companyUrl` cases pass unchanged.
+
+**Files:** `packages/common/src/utils/site-from-url.ts`, `packages/common/__tests__/site-from-url.spec.ts`, `apps/api/src/jobs/__tests__/jobs.service.spec.ts`, `docs/API_CHANGELOG.md` (Fixed entry), `docs/log.md`.
+
 ## 2026-11-28 — Lane-scan fix (T-2883)
 
 ### Fix: `POST /api/jobs/analyze` applies the `careerLevels` filter like `/search` (T-2883)
