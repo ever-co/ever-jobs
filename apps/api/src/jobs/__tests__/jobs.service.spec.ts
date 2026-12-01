@@ -698,6 +698,34 @@ describe('JobsService', () => {
       expect(jobs.length).toBe(1);
     });
 
+    it('should send the ?for= board of a Greenhouse embed companyUrl as companySlug (T-2983)', async () => {
+      const greenhouse = makeScraper([{ title: 'Greenhouse job' }]);
+      const service = createService([[Site.GREENHOUSE, greenhouse]]);
+
+      const input = new ScraperInputDto({
+        searchTerm: 'engineer',
+        companyUrl: 'https://boards.greenhouse.io/embed/job_board?for=stripe',
+      });
+      await service.searchJobsWithDiagnostics(input);
+
+      expect(greenhouse.scrape).toHaveBeenCalled();
+      expect((greenhouse.scrape as jest.Mock).mock.calls[0][0].companySlug).toBe('stripe');
+    });
+
+    it('should not send board "embed" for a Greenhouse embed companyUrl without ?for= (T-2983)', async () => {
+      const greenhouse = makeScraper([{ title: 'Greenhouse job' }]);
+      const service = createService([[Site.GREENHOUSE, greenhouse]]);
+
+      const input = new ScraperInputDto({
+        searchTerm: 'engineer',
+        companyUrl: 'https://job-boards.greenhouse.io/embed/job_app?token=1',
+      });
+      await service.searchJobsWithDiagnostics(input);
+
+      expect(greenhouse.scrape).toHaveBeenCalled();
+      expect((greenhouse.scrape as jest.Mock).mock.calls[0][0].companySlug).toBeUndefined();
+    });
+
     it('should not override an explicit companySlug with the companyUrl-derived slug (Spec 5096)', async () => {
       const greenhouse = makeScraper([{ title: 'Greenhouse job' }]);
       const service = createService([[Site.GREENHOUSE, greenhouse]]);
