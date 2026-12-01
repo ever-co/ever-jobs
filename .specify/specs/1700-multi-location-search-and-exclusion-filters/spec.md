@@ -162,7 +162,8 @@ Ignored-term reasons (reported, never thrown): `empty`, `too_long`, `too_many_to
   400s, resolver, GraphQL schema).
 - CLI / MCP: `search-filters.command.spec.ts`, `tools-search-filters.spec.ts`.
 - Live: `apps/api/__tests__/search-multi-location.e2e-spec.ts` — two upstream GETs, one per location; exclusion invariants on
-  the same live result.
+  the same live result. *Amended 2026-12-01 (T-3029):* the live source is Jobicy with `United States` and `Canada`
+  (sent as its `geo` slugs `usa` and `canada`); TheMuse's public jobs API, used before, answers 404.
 
 ## 9. Open Questions
 
