@@ -66,7 +66,7 @@ import {
   dropCallerCaCert,
   normalizeSearchInput,
 } from './search-input';
-import { SearchCompleteness, isSearchCompleteness } from './search-completeness';
+import { SearchCompleteness, failedSingleSourceReason, isSearchCompleteness } from './search-completeness';
 import { SEARCH_CACHE_ENDPOINT, readCachedSearch, toCachedSearch } from './search-cache';
 import {
   DEFAULT_CACHE_MAX_JOBS,
@@ -807,12 +807,13 @@ export class JobsController {
       // repeat call returns it instead of re-scraping. Single-source only —
       // on a fan-out at least one failure is normal (e.g. browser_unavailable
       // on browser-less deployments), so a wide rule would disable caching.
-      const failedSingleSource =
-        perSource.length === 1 && !['ok', 'empty'].includes(perSource[0].reason);
+      // T-2982 — one source searched in several locations reports one row per
+      // location, so the check covers every row of that one site.
+      const failedSingleSource = failedSingleSourceReason(perSource);
       if (completeness?.complete === false) {
         this.logger.log(`Not caching an incomplete crawl (${completeness.stopReason})`);
       } else if (failedSingleSource) {
-        this.logger.log(`Not caching a failed single-source result (${perSource[0].reason})`);
+        this.logger.log(`Not caching a failed single-source result (${failedSingleSource})`);
       } else if (isCacheableJobCount(rawJobs.length, cacheMaxJobs)) {
         await this.cacheService.set(cacheParams, toCachedSearch(rawJobs, completeness));
       } else {
