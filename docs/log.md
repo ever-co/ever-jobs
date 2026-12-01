@@ -17,6 +17,18 @@
 
 **Files:** `apps/api/src/jobs/{search-completeness,jobs.controller,jobs.resolver}.ts`, `apps/api/src/jobs/__tests__/{search-completeness,jobs.resolver.cache-bound,jobs.controller}.spec.ts`, `.specify/specs/5164-search-deadline-override/spec.md` (amended cache-write guard), `docs/API_CHANGELOG.md` (Fixed entry), `docs/log.md`.
 
+### Lane-scan fix (T-3029)
+
+### Test: the live multi-location e2e runs on Jobicy, since TheMuse's public API answers 404 (T-3029)
+
+**Symptom.** `apps/api/__tests__/search-multi-location.e2e-spec.ts` (Spec 1700, run by CI's `apps/api/__tests__/(search|analyze)` step) searched `Site.THEMUSE` (`:21`, `:55`) for `New York, NY` and `Chicago, IL` (`:18`). On 2026-12-01 `https://www.themuse.com/api/public/jobs` (`packages/plugins/source-themuse/src/themuse.constants.ts:1`) answers 404 with an HTML page for every query, with or without `location` or `page`. `TheMuseService` hands the error to `classifyScrapeError` (`themuse.service.ts:98`), which maps any 4xx to `bad_input` (`packages/models/src/dtos/scrape-diagnostics.dto.ts:267`). The spec skips only when every row is `fetch_error` or `timeout` (`:61`), so both rows failed the `['ok', 'empty', 'partial']` check at `:66` on every run, and the live check of the fan-out gave no signal.
+
+**Fix.** Test only. The spec now uses `JobicyService` (no API key; `jobicyGeo` sends the location upstream as the `geo` query param) with `LOCATIONS = ['United States', 'Canada']` (geo `usa` and `canada`). The two-request budget, the outage skip and every assertion are unchanged; accepting `bad_input` was not an option, since it would pass forever against a dead source. The TheMuse plugin is not changed (retiring it is a separate decision). Probe on 2026-12-01: TheMuse `/api/public/jobs` 404 (3 queries); JoinRise `/api/v1/jobs/public` 504 after 10 s (with and without `jobLoc`); Jobicy `geo=usa` and `geo=canada` 200 with 3 jobs each and no id in common.
+
+**Validation.** On develop the spec fails (1 failed: both rows `bad_input`); now it passes against the live API (2 GETs, 6 raw jobs, 0 same-source duplicates). `npx tsc --project tsconfig.typecheck.json --noEmit`, `npm run test:core` and `npm run lint:docs` are clean.
+
+**Files:** `apps/api/__tests__/search-multi-location.e2e-spec.ts`, `.specify/specs/1700-multi-location-search-and-exclusion-filters/spec.md` (test plan amended), `docs/log.md`.
+
 ### Lane-scan fix (T-2984)
 
 ### Fix: a `companyDomain` without a scheme drops its path and resolves to its plugin (T-2984)
