@@ -59,7 +59,9 @@ env `EVER_JOBS_SEARCH_DEADLINE_MS`). Two gaps:
   *Amended 2026-12-01 (T-2982):* "exactly one source" means every
   `per_source` row names the same site, so one source searched in several
   `locations` (one row per location, Spec 1700) is covered, and any row
-  with a reason other than `ok`/`empty` skips the write. The check is
+  with a reason other than `ok`/`empty` skips the write. Request rows
+  (`companyDomain:…`, `location:…` over the cap) name no source and are
+  ignored: a location over the cap is not in the cache key. The check is
   `failedSingleSourceReason` / `isFailedSingleSourceResult` in
   `apps/api/src/jobs/search-completeness.ts`, and GraphQL `searchJobs`
   applies it too.

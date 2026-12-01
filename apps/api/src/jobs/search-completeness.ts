@@ -139,24 +139,38 @@ export function isFailedSourceReason(reason: ScrapeReason): boolean {
 const CACHEABLE_SINGLE_SOURCE_REASONS: ReadonlySet<ScrapeReason> = new Set<ScrapeReason>(['ok', 'empty']);
 
 /**
+ * Prefixes of the `perSource` rows that describe the REQUEST, not a source
+ * that ran: an unresolved `companyDomain` (Spec 5095) and a location dropped
+ * by the location cap (Spec 1700). No `Site` value contains a `:`.
+ */
+const REQUEST_ROW_PREFIXES: ReadonlyArray<string> = ['companyDomain:', 'location:'];
+
+function isRequestRow(row: Pick<SourceDiagnosticDto, 'site'>): boolean {
+  return REQUEST_ROW_PREFIXES.some((prefix) => row.site.startsWith(prefix));
+}
+
+/**
  * The first reason that makes a single-source result unfit for the search
  * cache, or `null` when the result may be cached (T-2982, after Spec 5164).
  *
- * Returns a reason when `perSource` is not empty, every row names the same
- * site, and at least one row's reason is neither `ok` nor `empty`. A
- * multi-location search (Spec 1700) reports one row per (source, location),
- * so one source searched in several locations gives several rows of one site.
- * A fan-out over two or more sources is never refused here: there at least
- * one failure is normal (e.g. `browser_unavailable` on a browser-less
- * deployment), so refusing it would turn the cache off.
+ * Returns a reason when `perSource` has a source row, every source row names
+ * the same site, and at least one of them has a reason other than `ok` or
+ * `empty`. A multi-location search (Spec 1700) reports one row per (source,
+ * location), so one source searched in several locations gives several rows
+ * of one site. Request rows (`companyDomain:…`, `location:…`) are ignored:
+ * they name no source, and a location over the cap shares the cache key of
+ * the request without it. A fan-out over two or more sources is never refused
+ * here: there at least one failure is normal (e.g. `browser_unavailable` on a
+ * browser-less deployment), so refusing it would turn the cache off.
  */
 export function failedSingleSourceReason(
   perSource: ReadonlyArray<Pick<SourceDiagnosticDto, 'site' | 'reason'>> | null | undefined,
 ): ScrapeReason | null {
-  if (!perSource || perSource.length === 0) return null;
-  const site = perSource[0].site;
-  if (!perSource.every((row) => row.site === site)) return null;
-  const failed = perSource.find((row) => !CACHEABLE_SINGLE_SOURCE_REASONS.has(row.reason));
+  const rows = (perSource ?? []).filter((row) => !isRequestRow(row));
+  if (rows.length === 0) return null;
+  const site = rows[0].site;
+  if (!rows.every((row) => row.site === site)) return null;
+  const failed = rows.find((row) => !CACHEABLE_SINGLE_SOURCE_REASONS.has(row.reason));
   return failed ? failed.reason : null;
 }
 

@@ -273,10 +273,45 @@ describe('search-completeness (Spec 1721 / FR-15, FR-20)', () => {
       ).toBe(false);
     });
 
+    // Request rows name no source: a location over the cap (it shares the
+    // cache key of the request without it) or an unresolved companyDomain.
+    it('one failed source plus a location over the cap → true', () => {
+      expect(
+        isFailedSingleSourceResult([
+          row('linkedin', 'fetch_error'),
+          row('linkedin', 'fetch_error'),
+          row('location:Paris', 'bad_input'),
+        ]),
+      ).toBe(true);
+    });
+
+    it('one failed source plus an unresolved companyDomain → true', () => {
+      expect(
+        isFailedSingleSourceResult([row('linkedin', 'blocked'), row('companyDomain:nope.example', 'bad_input')]),
+      ).toBe(true);
+    });
+
+    it('one ok source plus request rows → false (the bad_input of a request row is not a source failure)', () => {
+      expect(
+        isFailedSingleSourceResult([
+          row('linkedin', 'ok'),
+          row('location:Paris', 'bad_input'),
+          row('companyDomain:nope.example', 'bad_input'),
+        ]),
+      ).toBe(false);
+    });
+
+    it('two sources plus a request row, one failed → false', () => {
+      expect(
+        isFailedSingleSourceResult([row('linkedin', 'ok'), row('ashby', 'timeout'), row('location:Paris', 'bad_input')]),
+      ).toBe(false);
+    });
+
     it.each([
       ['no rows', []],
       ['null', null],
       ['undefined', undefined],
+      ['request rows only', [{ site: 'location:Paris', reason: 'bad_input' }]],
     ])('%s → false', (_label, perSource) => {
       expect(isFailedSingleSourceResult(perSource as never)).toBe(false);
     });

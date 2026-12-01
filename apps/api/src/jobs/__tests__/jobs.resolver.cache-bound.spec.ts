@@ -105,6 +105,16 @@ describe('JobsResolver — cache bound (Spec 1720 / FR-13)', () => {
       expect(cacheService.set).not.toHaveBeenCalled();
     });
 
+    it('a failed single source with a location over the cap is not cached', async () => {
+      const { cacheService, done } = run(0, { 'cache.maxJobs': 5000 }, complete, [
+        new LocatedSourceDiagnosticDto('linkedin', 0, 'timeout', 'deadline exceeded', 'Berlin'),
+        new LocatedSourceDiagnosticDto('linkedin', 0, 'timeout', 'deadline exceeded', 'Paris'),
+        new SourceDiagnosticDto('location:Rome', 0, 'bad_input', 'dropped: over the 2-location cap'),
+      ]);
+      await done;
+      expect(cacheService.set).not.toHaveBeenCalled();
+    });
+
     it('an ok single source is still cached', async () => {
       const { cacheService, done } = run(2, { 'cache.maxJobs': 5000 }, complete, [
         new SourceDiagnosticDto('linkedin', 2, 'ok'),

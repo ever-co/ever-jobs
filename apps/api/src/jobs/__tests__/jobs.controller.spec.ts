@@ -1265,6 +1265,23 @@ describe('JobsController', () => {
         expect(cacheService.set).not.toHaveBeenCalled();
       });
 
+      // A location over the cap is reported as a `location:` row and is not in
+      // the cache key, so caching here would poison the in-cap request too.
+      it('a failed single source with a location over the cap is not written to cache (T-2982)', async () => {
+        const { controller, jobsService, cacheService } = createController({ jobs: [] });
+        jobsService.searchJobsWithDiagnostics.mockResolvedValue({
+          jobs: [],
+          perSource: [
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'fetch_error', 'HTTP 500', 'Berlin'),
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'fetch_error', 'HTTP 500', 'Paris'),
+            new SourceDiagnosticDto('location:Rome', 0, 'bad_input', 'dropped: over the 2-location cap'),
+          ],
+          rawBySource: {},
+        });
+        await search(controller);
+        expect(cacheService.set).not.toHaveBeenCalled();
+      });
+
       it('a clean single-source result over two locations is still cached (T-2982)', async () => {
         const jobs = [makeJob()];
         const { controller, jobsService, cacheService } = createController({ jobs });
