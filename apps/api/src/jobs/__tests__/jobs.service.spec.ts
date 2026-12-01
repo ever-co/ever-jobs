@@ -524,6 +524,30 @@ describe('JobsService', () => {
       expect(result.length).toBe(1);
     });
 
+    it('should resolve a domain given without a scheme but with a path (T-2984)', async () => {
+      // Derived (buildcover) and declared (stokespace.com) domains alike: before
+      // T-2984 the path stayed on the host, neither resolved, and the search was a 400.
+      const buildcover = makeScraper([{ title: 'Buildcover job' }]);
+      const stoke = makeScraper([{ title: 'Stoke job' }]);
+      const service = createService(
+        [
+          [Site.BUILDCOVER, buildcover],
+          [Site.STOKE_SPACE, stoke],
+        ],
+        { declaredDomains: { 'stokespace.com': Site.STOKE_SPACE } },
+      );
+
+      const input = new ScraperInputDto({
+        searchTerm: 'engineer',
+        companyDomain: ['buildcover.com/careers', 'www.stokespace.com/careers/'],
+      });
+      const result = await service.searchJobs(input);
+
+      expect(buildcover.scrape).toHaveBeenCalled();
+      expect(stoke.scrape).toHaveBeenCalled();
+      expect(result.map((job) => job.title).sort()).toEqual(['Buildcover job', 'Stoke job']);
+    });
+
     it('should resolve a domain declared by a plugin whose token is not derivable (Spec 5086)', async () => {
       const stoke = makeScraper([{ title: 'Stoke job' }]);
       const service = createService([[Site.STOKE_SPACE, stoke]], {

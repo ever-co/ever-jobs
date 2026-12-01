@@ -1209,7 +1209,7 @@ Remote job board with free JSON API (`remotive.com/api/remote-jobs`). Supports c
 
 ### Jobicy
 
-Remote job board with free JSON API (`jobicy.com/api/v2/remote-jobs`). Provides annual salary data and supports region/industry/tag filtering. Returns up to 50 jobs per request. No authentication required.
+Remote job board with free JSON API (`jobicy.com/api/v2/remote-jobs`). Provides annual salary data and supports region/industry/tag filtering. Returns up to 50 jobs per request. No authentication required. Jobicy filters by region or country only: `location` is sent when it (or its last comma-separated part) names one of Jobicy's regions or countries (`Germany`, `Berlin, Germany`, `United States`, `EMEA`, `Worldwide`); a city alone (`New York`) or `Remote` searches without a location filter.
 
 ### Himalayas
 
