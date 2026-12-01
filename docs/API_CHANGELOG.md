@@ -6,6 +6,8 @@
 
 - **A `companyDomain` given without a scheme but with a path resolves to its plugin** (T-2984). Before, `companyDomain: ["buildcover.com/careers"]` kept the path in the derived token (`buildcover_com/careers`), matched no plugin and the search was a 400, while `https://buildcover.com/careers` and `buildcover.com` both worked. Now a port, path, query or fragment is dropped whether or not the value has a scheme, for derived tokens and for domains a plugin declares alike. A bare domain resolves as before, and an error message for an unresolved domain names the token derived from its host only.
 
+- **A Greenhouse embed `companyUrl` searches the board named in `?for=`** (T-2983). Career pages often link Greenhouse as `https://boards.greenhouse.io/embed/job_board?for=<slug>` or `https://job-boards.greenhouse.io/embed/job_app?for=<slug>&token=...`. Passed as `companyUrl`, such a URL searched the board `embed`, which does not exist, and returned 0 jobs with `bad_input`. Now the board comes from the `for` parameter. An embed URL without a non-empty `for` selects Greenhouse with no board: the Greenhouse source logs a missing-board warning on the server and returns no jobs (diagnostics reason `empty`) instead of querying `embed`. Other `companyUrl` forms behave as before.
+
 ### [Unreleased] - 2026-11-28
 
 #### Fixed
