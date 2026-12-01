@@ -102,6 +102,16 @@ describe('JobicyService geo parameter (T-2981)', () => {
     expect(params).not.toHaveProperty('geo');
     expect(params).toEqual({ count: expect.any(Number), tag: 'engineer' });
   });
+
+  // Jobicy reads geo=remote as no filter, but geo=anywhere keeps only jobs open
+  // worldwide: 'Remote' must not narrow the search to 'anywhere'.
+  it("sends no geo for 'Remote' so it still searches every job", async () => {
+    await scrape('Remote');
+
+    const params = sentParams();
+    expect(params).not.toHaveProperty('geo');
+    expect(params).toEqual({ count: expect.any(Number), tag: 'engineer' });
+  });
 });
 
 describe('jobicyGeo (T-2981)', () => {
@@ -117,10 +127,10 @@ describe('jobicyGeo (T-2981)', () => {
     ['United Kingdom', 'uk'],
     ['Great Britain', 'uk'],
     ['England', 'uk'],
-    ['Remote', 'anywhere'],
     ['Worldwide', 'anywhere'],
     ['EMEA', 'emea'],
     ['Austin, TX, US', 'usa'],
+    ['Remote, US', 'usa'],
     ['London, United Kingdom', 'uk'],
     ['Lisbon,Portugal', 'portugal'],
   ])('maps %p to %p', (location, slug) => {
@@ -132,6 +142,8 @@ describe('jobicyGeo (T-2981)', () => {
     ['london'],
     ['New York, NY'],
     ['Berlin, '],
+    ['Remote'],
+    ['remote'],
     [''],
     ['   '],
     ['constructor'],

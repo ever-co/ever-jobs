@@ -7,7 +7,6 @@ import {
   ScraperInputDto,
   JobResponseDto,
   JobPostDto,
-  LocationDto,
   CompensationDto,
   CompensationInterval,
   Site,
@@ -21,7 +20,7 @@ import { JobicyJob, JobicyApiResponse } from './jobicy.types';
 function matchJobicyGeo(part: string): string | undefined {
   const key = part.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!key) return undefined;
-  const slug = key.replace(/ /g, '-');
+  const slug = key.replaceAll(' ', '-');
   if (JOBICY_GEO_SLUGS.has(slug)) return slug;
   return JOBICY_GEO_ALIASES.get(key);
 }
@@ -39,7 +38,7 @@ export function jobicyGeo(location: string | null | undefined): string | undefin
   const whole = matchJobicyGeo(location);
   if (whole) return whole;
   const parts = location.split(',');
-  return parts.length > 1 ? matchJobicyGeo(parts[parts.length - 1]) : undefined;
+  return parts.length > 1 ? matchJobicyGeo(parts.at(-1) ?? '') : undefined;
 }
 
 @SourcePlugin({
@@ -156,7 +155,7 @@ export class JobicyService implements IScraper {
       description,
       compensation,
       datePosted,
-      isRemote: (true) || locationParsed.remoteMentioned,
+      isRemote: true,
       jobLevel: raw.jobLevel ?? null,
       companyIndustry: raw.jobIndustry?.join(', ') ?? null,
       emails: extractEmails(description),

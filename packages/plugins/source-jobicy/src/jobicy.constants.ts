@@ -71,6 +71,11 @@ export const JOBICY_GEO_SLUGS: ReadonlySet<string> = new Set([
 /**
  * Common names for a Jobicy geo that its slug does not spell (T-2981), keyed by
  * the lower-cased location with single spaces.
+ *
+ * `remote` is deliberately absent. Jobicy lists only remote jobs and reads
+ * `geo=remote` as no filter (every job), while `geo=anywhere` keeps only jobs
+ * open worldwide. So a `Remote` location sends no `geo` and still searches every
+ * job, as it did before T-2981. `worldwide` is Jobicy's own alias of `anywhere`.
  */
 export const JOBICY_GEO_ALIASES: ReadonlyMap<string, string> = new Map([
   ['united states', 'usa'],
@@ -79,6 +84,5 @@ export const JOBICY_GEO_ALIASES: ReadonlyMap<string, string> = new Map([
   ['united kingdom', 'uk'],
   ['great britain', 'uk'],
   ['england', 'uk'],
-  ['remote', 'anywhere'],
   ['worldwide', 'anywhere'],
 ]);
