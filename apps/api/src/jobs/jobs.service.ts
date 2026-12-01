@@ -9,6 +9,7 @@ import {
 } from '@ever-jobs/models';
 import {
   postProcessCompensation, postedSortKey, siteFromDomain, deriveSiteToken, resolveCompanyUrl,
+  normalizeCompanyHost, type CompanyUrlResolution,
   createRawCaptureSink, drainRawCapture, runWithRawCapture, normalizeJobPost,
   resolveSearchLocations, clampMaxLocations, runWithHttpMemo, httpMemoMethodsFromEnv,
   runWithScrapeContext, readCrawlPolicyEnv, getEffectiveCrawlPolicy, crawlCallerProxiesAllowed,
@@ -67,6 +68,21 @@ function unresolvedDomainsMessage(domains: ReadonlyArray<string>): string {
   return domains
     .map((domain) => `domain \`${domain}\` → token \`${deriveSiteToken(domain)}\` is not a registered plugin`)
     .join('; ');
+}
+
+/**
+ * T-3007 — the 400 message for a `companyUrl` on a known ATS board host that
+ * names no board. One builder for the search and for
+ * {@link JobsService.assertSearchable}. It names the host only, never the URL:
+ * a Greenhouse embed link carries a `token`.
+ */
+function companyUrlNamesNoBoardMessage(companyUrl: string, site: Site): string {
+  const host = normalizeCompanyHost(companyUrl);
+  const embedHint = site === Site.GREENHOUSE ? ', add `?for=<board>` to a Greenhouse embed URL' : '';
+  return (
+    `companyUrl host \`${host}\` names no board: use \`https://${host}/<board>\`${embedHint}, ` +
+    'or pass `companySlug`'
+  );
 }
 
 /**
@@ -539,8 +555,10 @@ export class JobsService implements OnModuleInit {
   /**
    * Spec 1721 / FR-13 — reject, before anything is streamed, the input that
    * {@link searchJobsWithDiagnostics} would reject before scraping: an unknown
-   * `siteCategories` value, or `companyDomain` values that resolve to no
-   * plugin while nothing else selects a source. Throws the same
+   * `siteCategories` value, `companyDomain` values that resolve to no
+   * plugin while nothing else selects a source, or (T-3007) a `companyUrl`
+   * on an ATS board host that names no board (see
+   * {@link assertCompanyUrlNamesBoard}). Throws the same
    * `BadRequestException` (same message) the search itself would, so the
    * NDJSON path can answer 400 instead of `201` + an `error` line.
    *
@@ -550,10 +568,45 @@ export class JobsService implements OnModuleInit {
   assertSearchable(input: ScraperInputDto): void {
     parseSiteCategories(input.siteCategories);
     const { resolved, unresolved } = this.resolveCompanyDomains(input.companyDomain);
-    if (unresolved.length === 0) return;
-    const selected = this.buildEffectiveSites(input.siteType, resolved);
-    if (selected.length > 0 || resolveCompanyUrl(input.companyUrl).site) return;
-    throw new BadRequestException(unresolvedDomainsMessage(unresolved));
+    const companyUrlFallback = resolveCompanyUrl(input.companyUrl);
+    let selected = this.buildEffectiveSites(input.siteType, resolved);
+    if (selected.length === 0 && companyUrlFallback.site) {
+      selected = [companyUrlFallback.site];
+    }
+    if (selected.length === 0 && unresolved.length > 0) {
+      throw new BadRequestException(unresolvedDomainsMessage(unresolved));
+    }
+    this.assertCompanyUrlNamesBoard(input, companyUrlFallback, selected);
+  }
+
+  /**
+   * T-3007 — a `companyUrl` on a known ATS board host that names no board (a
+   * Greenhouse `/embed/` URL without a non-empty `?for=`, or a bare host such
+   * as `https://jobs.lever.co/`) selects that ATS but gives no `companySlug`.
+   * When that ATS is the only selected site and the caller sent no
+   * `companySlug`, no board is ever requested: the plugin returns nothing and
+   * the search would succeed with 0 jobs (reason `empty`), which the caller
+   * cannot tell from an empty board. Throws `BadRequestException` naming the host instead.
+   * An explicit `companySlug`, or two or more selected sites, is left alone.
+   * Shared by the search and {@link assertSearchable}.
+   */
+  private assertCompanyUrlNamesBoard(
+    input: ScraperInputDto,
+    companyUrlFallback: CompanyUrlResolution,
+    selected: ReadonlyArray<Site>,
+  ): void {
+    if (
+      !companyUrlFallback.site ||
+      companyUrlFallback.slug ||
+      input.companySlug ||
+      selected.length !== 1 ||
+      selected[0] !== companyUrlFallback.site
+    ) {
+      return;
+    }
+    throw new BadRequestException(
+      companyUrlNamesNoBoardMessage(input.companyUrl as string, companyUrlFallback.site),
+    );
   }
 
   /**
@@ -663,6 +716,9 @@ export class JobsService implements OnModuleInit {
     ) {
       input.companySlug = companyUrlFallback.slug;
     }
+    // T-3007 — a board host with no board, as the only selection and with no
+    // `companySlug`, would request nothing and succeed with 0 jobs: a 400.
+    this.assertCompanyUrlNamesBoard(input, companyUrlFallback, effectiveSites);
 
     if (effectiveSites.length === 0 && unresolvedDomains.length > 0) {
       throw new BadRequestException(unresolvedDomainsMessage(unresolvedDomains));
