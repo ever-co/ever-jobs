@@ -21,25 +21,11 @@ jest.mock('@ever-jobs/common', () => {
 
 import { LabsActorService } from '../src/labs-actor.service';
 import { LABS_ACTOR_ALLOWED_HOSTS } from '../src/labs-actor.constants';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 function respondWith(...pages: unknown[]): void {
   getMock.mockReset();
   for (const page of pages) getMock.mockResolvedValueOnce({ data: page });
-}
-
-/**
- * Best of three wall-clock runs, in ms. One run can overshoot a small budget
- * on a throttled CI pod (CFS quota, GC pause); a super-linear regex overshoots
- * it on every run, by orders of magnitude.
- */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
 }
 
 describe('LabsActorService', () => {
@@ -203,10 +189,12 @@ describe('LabsActorService', () => {
     };
     const internals = () => service as unknown as Internals;
 
-    it('scalarField stays linear on 64 backslashes before a line break', () => {
-      const text = `{title:"${'\\'.repeat(64)}\n"}`;
-      expect(bestOf3Ms(() => internals().scalarField(text, 'title'))).toBeLessThan(50);
-      expect(internals().scalarField(text, 'title')).toBeNull();
+    // Growth checks, not millisecond budgets (T-3019).
+    it('scalarField stays linear on a run of backslashes before a line break', () => {
+      const text = (size: number) => `{title:"${'\\'.repeat(size)}\n"}`;
+      // 64 backslashes pinned the fork's regex (exponential)
+      expect(internals().scalarField(text(64), 'title')).toBeNull();
+      expectLinearGrowth(text, (objText) => internals().scalarField(objText, 'title'), { n: 2000 });
     });
 
     it('scalarField still unescapes both quote styles', () => {
@@ -214,11 +202,14 @@ describe('LabsActorService', () => {
       expect(internals().scalarField(`{title:'it\\'s'}`, 'title')).toBe("it's");
     });
 
-    it('the chunk-map regex stays linear on 40 comma-less pairs that never close', () => {
-      const pairs = Array.from({ length: 40 }, (_, i) => `${i}:"abc${i}"    `).join('');
-      const mainJs = `n.u=e=>"static/js/"+e+"."+{${pairs}}[e]+".nope.js"`;
-      expect(bestOf3Ms(() => internals().chunkUrls(mainJs))).toBeLessThan(50);
-      expect(internals().chunkUrls(mainJs)).toEqual([]);
+    it('the chunk-map regex stays linear on comma-less pairs that never close', () => {
+      const mainJs = (pairs: string) => `n.u=e=>"static/js/"+e+"."+{${pairs}}[e]+".nope.js"`;
+      // 40 pairs: the fork's `\s*,?\s*` split each whitespace run k+1 ways (exponential)
+      const forty = Array.from({ length: 40 }, (_, i) => `${i}:"abc${i}"    `).join('');
+      expect(internals().chunkUrls(mainJs(forty))).toEqual([]);
+      // a longer whitespace run: the fork's separator was quadratic in its length
+      const longRun = (size: number) => mainJs(`0:"abc0"${' '.repeat(size)}`);
+      expectLinearGrowth(longRun, (js) => internals().chunkUrls(js), { n: 2000 });
     });
 
     it('the chunk-map regex still reads comma and whitespace separated maps', () => {
@@ -245,9 +236,10 @@ describe('LabsActorService', () => {
       ]) {
         expect(internals().locationBeforeDot(s)).toBe(old(s));
       }
-      const long = `A${' '.repeat(100_000)}B`;
-      expect(internals().locationBeforeDot(long)).toBe(long);
-      expect(bestOf3Ms(() => internals().locationBeforeDot(long))).toBeLessThan(50);
+      const long = (size: number) => `A${' '.repeat(size)}B`;
+      expect(internals().locationBeforeDot(long(100_000))).toBe(long(100_000));
+      // the old regex was quadratic on the whitespace run
+      expectLinearGrowth(long, (s) => internals().locationBeforeDot(s), { n: 2000 });
     });
 
     it('scrapes past a pathological entry end-to-end', async () => {

@@ -7,7 +7,7 @@
 | Status         | Implemented                                           |
 | Owner          | agent                                                 |
 | Created        | 2026-09-24                                            |
-| Last updated   | 2026-09-25                                            |
+| Last updated   | 2026-12-01                                            |
 | Supersedes     | —                                                     |
 | Related specs  | 1687, 1688, 5118, 5124, 5125, 5134, 5137              |
 
@@ -541,6 +541,18 @@ differs from `574bd922` for migrated plugins, so no setting reproduces develop's
 Timing assertions take the best of 3 runs so a GC pause or CFS throttle on a cgroup-limited
 runner does not fail the blocking job; an exponential or quadratic regression still misses its
 budget by orders of magnitude.
+
+*Amended 2026-12-01 (T-3019):* a fixed budget still failed on a loaded pod: the `argospace`
+40 K-character test took 1,402 ms against 1,000 ms in a PR that does not touch Argo Space. The
+timing tests of the seven company plugins (`argospace`, `4earth_tech`, `labs_actor`, `soundryx`,
+`tau-robotics`, `thinkorbital`, `zennoastronautics`) now check growth instead, with the test-only
+helper `packages/plugin/__tests__/linear-growth.ts` (`expectLinearGrowth`): the best of 3 timings
+at n and 4n, failing when t(4n) / max(t(n), 1 ms) reaches 8 (linear code grows about 4×,
+quadratic about 16×), timed on the thread's CPU time where it is precise (Linux, macOS; wall time
+on Windows), and measured up to 3 times before failing. `argospace` keeps a red control: the
+former `/\([^)]*\)/g` fails the same check. The pathological inputs (64 backslashes, 40 items or
+pairs) stay as correctness checks. The `packages/common` and `source-ats-*` timing tests still
+use budgets.
 
 ### 6.2 Red controls
 

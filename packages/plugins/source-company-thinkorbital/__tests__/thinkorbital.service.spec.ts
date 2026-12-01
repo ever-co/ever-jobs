@@ -3,6 +3,7 @@ import * as path from 'path';
 import { createHttpClient } from '@ever-jobs/common';
 import { JobType, ScraperInputDto, Site } from '@ever-jobs/models';
 import { ThinkorbitalService } from '../src/thinkorbital.service';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 jest.mock('@ever-jobs/common', () => {
   const actual = jest.requireActual('@ever-jobs/common');
@@ -200,17 +201,6 @@ describe('ThinkorbitalService', () => {
   });
 });
 
-/** Best of three wall-clock runs, in ms (one run can overshoot on a throttled pod). */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
-}
-
 describe('ThinkorbitalService scraped-text regexes stay linear (Spec 1689)', () => {
   const resolve = (raw: string) =>
     (new ThinkorbitalService() as unknown as { resolveStateName(r: string): string | null }).resolveStateName(raw);
@@ -221,8 +211,9 @@ describe('ThinkorbitalService scraped-text regexes stay linear (Spec 1689)', () 
     expect(resolve('Moon, Utah')).toBe('UT');
   });
 
-  it('resolves a 20k-char whitespace run in linear time', () => {
-    const raw = `Mars${' '.repeat(20_000)}Venus`;
-    expect(bestOf3Ms(() => resolve(raw))).toBeLessThan(50);
+  it('resolves a long whitespace run in linear time', () => {
+    // growth, not a millisecond budget (T-3019); the connector split without
+    // `(?<!\s)` rescanned the run from every position (quadratic)
+    expectLinearGrowth((size) => `Mars${' '.repeat(size)}Venus`, resolve, { n: 2000 });
   });
 });

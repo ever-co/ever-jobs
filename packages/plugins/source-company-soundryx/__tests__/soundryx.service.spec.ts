@@ -29,6 +29,7 @@ jest.mock('@ever-jobs/common', () => {
 
 import { SoundryxService } from '../src/soundryx.service';
 import { SOUNDRYX_ALLOWED_HOSTS } from '../src/soundryx.constants';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 function respondWithPages(pages: Record<string, string>): void {
   getMock.mockReset();
@@ -41,21 +42,6 @@ function respondWithPages(pages: Record<string, string>): void {
 
 function live(): void {
   respondWithPages({ 'https://soundryx.com/careers/': careersHtml, ...jobPages });
-}
-
-/**
- * Best of three wall-clock runs, in ms. One run can overshoot a small budget
- * on a throttled CI pod (CFS quota, GC pause); a super-linear regex overshoots
- * it on every run, by orders of magnitude.
- */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
 }
 
 describe('SoundryxService', () => {
@@ -230,8 +216,9 @@ describe('SoundryxService', () => {
     });
 
     it('stays linear on many unclosed parentheses and long whitespace runs', () => {
-      const nasty = `${'('.repeat(50_000)}${' '.repeat(50_000)}x`;
-      expect(bestOf3Ms(() => strip(nasty))).toBeLessThan(50);
+      // growth, not a millisecond budget (T-3019); the old regex was quadratic here
+      const nasty = (size: number) => `${'('.repeat(size)}${' '.repeat(size)}x`;
+      expectLinearGrowth(nasty, strip, { n: 1000 });
     });
   });
 });

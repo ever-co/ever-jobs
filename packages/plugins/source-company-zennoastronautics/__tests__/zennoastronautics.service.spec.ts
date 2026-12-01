@@ -16,6 +16,7 @@ jest.mock('@ever-jobs/common', () => {
 });
 
 import { ZennoAstronauticsService } from '../src/zennoastronautics.service';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 function respondWith(payload: unknown): void {
   getMock.mockResolvedValue({ data: payload });
@@ -183,17 +184,6 @@ describe('ZennoAstronauticsService', () => {
   });
 });
 
-/** Best of three wall-clock runs, in ms (one run can overshoot on a throttled pod). */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
-}
-
 describe('ZennoAstronauticsService scraped-text regexes stay linear (Spec 1689)', () => {
   type Internals = { renderBlock(block: { children: Array<{ text: string }>; markDefs: [] }): string };
   const render = (text: string) =>
@@ -204,9 +194,10 @@ describe('ZennoAstronauticsService scraped-text regexes stay linear (Spec 1689)'
     expect(render('  a\nb \n')).toBe('a\nb');
   });
 
-  it('renders a block with a 20k-char inner newline run in linear time', () => {
-    const text = `a${'\n'.repeat(20_000)}b`;
-    expect(render(text)).toBe(text);
-    expect(bestOf3Ms(() => render(text))).toBeLessThan(50);
+  it('renders a block with a long inner newline run in linear time', () => {
+    const text = (size: number) => `a${'\n'.repeat(size)}b`;
+    expect(render(text(20_000))).toBe(text(20_000));
+    // growth, not a millisecond budget (T-3019); the former /\n+$/ was quadratic here
+    expectLinearGrowth(text, render, { n: 2000 });
   });
 });

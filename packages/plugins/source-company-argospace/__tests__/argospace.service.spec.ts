@@ -3,6 +3,7 @@ import * as path from 'path';
 import { createHttpClient } from '@ever-jobs/common';
 import { CompensationInterval, JobType, ScraperInputDto, Site } from '@ever-jobs/models';
 import { ArgospaceService } from '../src/argospace.service';
+import { expectLinearGrowth } from '../../../plugin/__tests__/linear-growth';
 
 jest.mock('@ever-jobs/common', () => {
   const actual = jest.requireActual('@ever-jobs/common');
@@ -269,17 +270,6 @@ describe('ArgospaceService', () => {
   });
 });
 
-/** Best of three wall-clock runs, in ms (one run can overshoot on a throttled pod). */
-function bestOf3Ms(fn: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const started = performance.now();
-    fn();
-    best = Math.min(best, performance.now() - started);
-  }
-  return best;
-}
-
 describe('ArgospaceService scraped-text regexes stay linear (Spec 1689)', () => {
   const parse = (raw: string) =>
     (new ArgospaceService() as unknown as { parseLocation(r: string): { city?: string | null } | null }).parseLocation(
@@ -290,13 +280,26 @@ describe('ArgospaceService scraped-text regexes stay linear (Spec 1689)', () => 
     expect(parse('Remote (Austin, TX)')?.city).toBe('Austin');
   });
 
-  // 40k chars and a 1 s budget: the plugin's own char-by-char normalize() is
-  // linear but slow (~50 ms per 20k chars on a dev box, run twice here); the
-  // former /\([^)]*\)/g was quadratic — 553 ms at 20k, so ~2.2 s at 40k.
-  it.each([
-    ['unclosed parens', '('.repeat(40_000)],
-    ['open-paren words', '(a'.repeat(20_000)],
-  ])('strips a 40k-char label of %s in linear time', (_name, raw) => {
-    expect(bestOf3Ms(() => parse(raw))).toBeLessThan(1000);
+  // Growth, not a millisecond budget (T-3019): a 40k-char label against a 1 s
+  // budget failed on a loaded CI pod (1,402 ms) in a PR that did not touch
+  // this plugin. The plugin's own char-by-char normalize() is linear but slow
+  // (~30 ms per 6k chars on a dev box, run twice here), so n is large enough
+  // for the former quadratic /\([^)]*\)/g (553 ms at 20k chars) to dominate
+  // it: put back in parseLocation, that regex fails these checks too.
+  const labels: Array<[string, (size: number) => string]> = [
+    ['unclosed parens', (size) => '('.repeat(size)],
+    ['open-paren words', (size) => '(a'.repeat(size / 2)],
+  ];
+
+  it.each(labels)('strips a label of %s in linear time', (_name, label) => {
+    expectLinearGrowth(label, parse, { n: 6000 });
+  });
+
+  // Red control: the check must fail the former regex on the same labels. On
+  // its own the regex needs no large n (~8 ms at 2k chars, ~130 ms at 8k), and
+  // one attempt with the best of 5 timings keeps a stalled run from passing it.
+  it.each(labels)('fails the former /\\([^)]*\\)/g on a label of %s', (_name, label) => {
+    const formerStrip = (raw: string) => raw.replace(/\([^)]*\)/g, '');
+    expect(() => expectLinearGrowth(label, formerStrip, { n: 2000, runs: 5, attempts: 1 })).toThrow(/grew faster/);
   });
 });
