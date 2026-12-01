@@ -1,5 +1,11 @@
 # API Changelog
 
+### [Unreleased] - 2026-12-01
+
+#### Fixed
+
+- **A failed single-source search is no longer cached on GraphQL or on a multi-location REST search** (T-2982). With the search cache on, a GraphQL `searchJobs` that selected one source, or a `POST /api/jobs/search` that searched one source in two or more `locations`, was cached even when that source was blocked, timed out, rate limited or circuit-open. Every repeat within the TTL then returned `cached: true` and 0 jobs, even after the source recovered. Now both are served but not cached when any of that one source's rows (one per location) reports a reason other than `ok` or `empty`, as a single-location REST search already was (Spec 5164). A search over two or more sources is still cached when one of them fails.
+
 ### [Unreleased] - 2026-11-28
 
 #### Fixed

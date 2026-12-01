@@ -16,6 +16,7 @@ import {
   SourceDiagnosticDto,
 } from '@ever-jobs/models';
 import { JobsController } from '../jobs.controller';
+import { LocatedSourceDiagnosticDto } from '../jobs.service';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -1230,6 +1231,70 @@ describe('JobsController', () => {
         });
         await search(controller, '60000');
         expect(cacheService.set).not.toHaveBeenCalled();
+      });
+
+      // T-2982 — a multi-location search reports one row per (source,
+      // location), so one source searched in two locations gives two rows.
+      it('a failed single-source result over two locations is not written to cache (T-2982)', async () => {
+        const { controller, jobsService, cacheService } = createController({ jobs: [] });
+        jobsService.searchJobsWithDiagnostics.mockResolvedValue({
+          jobs: [],
+          perSource: [
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'fetch_error', 'HTTP 500', 'Berlin'),
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'fetch_error', 'HTTP 500', 'Paris'),
+          ],
+          rawBySource: {},
+        });
+        const result = (await search(controller)) as any;
+        expect(result.cached).toBe(false);
+        expect(cacheService.set).not.toHaveBeenCalled();
+      });
+
+      it('a single source that failed in one of two locations is not written to cache (T-2982)', async () => {
+        const jobs = [makeJob()];
+        const { controller, jobsService, cacheService } = createController({ jobs });
+        jobsService.searchJobsWithDiagnostics.mockResolvedValue({
+          jobs,
+          perSource: [
+            new LocatedSourceDiagnosticDto('linkedin', 1, 'ok', undefined, 'Berlin'),
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'blocked', 'HTTP 403', 'Paris'),
+          ],
+          rawBySource: {},
+        });
+        await search(controller);
+        expect(cacheService.set).not.toHaveBeenCalled();
+      });
+
+      it('a clean single-source result over two locations is still cached (T-2982)', async () => {
+        const jobs = [makeJob()];
+        const { controller, jobsService, cacheService } = createController({ jobs });
+        jobsService.searchJobsWithDiagnostics.mockResolvedValue({
+          jobs,
+          perSource: [
+            new LocatedSourceDiagnosticDto('linkedin', 1, 'ok', undefined, 'Berlin'),
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'empty', undefined, 'Paris'),
+          ],
+          rawBySource: {},
+        });
+        await search(controller);
+        expect(cacheService.set).toHaveBeenCalledWith(expect.any(Object), { jobs });
+      });
+
+      it('a multi-source, multi-location search with a failing source still writes to cache (T-2982)', async () => {
+        const jobs = [makeJob()];
+        const { controller, jobsService, cacheService } = createController({ jobs });
+        jobsService.searchJobsWithDiagnostics.mockResolvedValue({
+          jobs,
+          perSource: [
+            new LocatedSourceDiagnosticDto('linkedin', 1, 'ok', undefined, 'Berlin'),
+            new LocatedSourceDiagnosticDto('linkedin', 0, 'fetch_error', 'boom', 'Paris'),
+            new LocatedSourceDiagnosticDto('ashby', 0, 'empty', undefined, 'Berlin'),
+            new LocatedSourceDiagnosticDto('ashby', 0, 'empty', undefined, 'Paris'),
+          ],
+          rawBySource: {},
+        });
+        await search(controller);
+        expect(cacheService.set).toHaveBeenCalledWith(expect.any(Object), { jobs });
       });
 
       it('a partial single-source result is not written to cache either', async () => {

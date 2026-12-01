@@ -5,6 +5,7 @@ import {
   MAX_PROBLEM_SOURCES,
   ProblemSource,
   buildSearchCompleteness,
+  isFailedSingleSourceResult,
   isFailedSourceReason,
   isSearchCompleteness,
   problemOfRanSource,
@@ -218,5 +219,66 @@ describe('search-completeness (Spec 1721 / FR-15, FR-20)', () => {
     expect(Object.isFrozen(COMPLETE_SEARCH)).toBe(true);
     expect(Object.isFrozen(COMPLETE_SEARCH.problemSources)).toBe(true);
     expect(isSearchCompleteness(COMPLETE_SEARCH)).toBe(true);
+  });
+
+  /**
+   * T-2982 — the cache-write guard of REST and GraphQL. A multi-location search
+   * reports one row per (source, location), so a single source searched in two
+   * locations gives two rows that name the same site.
+   */
+  describe('isFailedSingleSourceResult (T-2982)', () => {
+    const row = (site: string, reason: ScrapeReason) => ({ site, reason });
+
+    it.each<[ScrapeReason, boolean]>([
+      ['ok', false],
+      ['empty', false],
+      ['partial', true],
+      ['blocked', true],
+      ['browser_unavailable', true],
+      ['fetch_error', true],
+      ['timeout', true],
+      ['bad_input', true],
+      ['circuit_open', true],
+      ['not_registered', true],
+      ['unknown', true],
+    ])('one row with %s → %s (the answer of the old single-row check)', (reason, failed) => {
+      expect(isFailedSingleSourceResult([row('linkedin', reason)])).toBe(failed);
+    });
+
+    it('one source in two locations, both failed → true', () => {
+      expect(isFailedSingleSourceResult([row('linkedin', 'fetch_error'), row('linkedin', 'fetch_error')])).toBe(true);
+    });
+
+    it('one source in two locations, one ok and one blocked → true', () => {
+      expect(isFailedSingleSourceResult([row('linkedin', 'ok'), row('linkedin', 'blocked')])).toBe(true);
+    });
+
+    it('one source in two locations, ok and empty → false', () => {
+      expect(isFailedSingleSourceResult([row('linkedin', 'ok'), row('linkedin', 'empty')])).toBe(false);
+    });
+
+    it('two sources with a failure → false (a failure on a fan-out is normal)', () => {
+      expect(isFailedSingleSourceResult([row('linkedin', 'ok'), row('ashby', 'fetch_error')])).toBe(false);
+      expect(isFailedSingleSourceResult([row('linkedin', 'timeout'), row('ashby', 'timeout')])).toBe(false);
+    });
+
+    it('two sources in two locations with a failure → false', () => {
+      expect(
+        isFailedSingleSourceResult([
+          row('linkedin', 'ok'),
+          row('linkedin', 'blocked'),
+          row('ashby', 'ok'),
+          row('ashby', 'ok'),
+        ]),
+      ).toBe(false);
+    });
+
+    it.each([
+      ['no rows', []],
+      ['null', null],
+      ['undefined', undefined],
+    ])('%s → false', (_label, perSource) => {
+      expect(isFailedSingleSourceResult(perSource as never)).toBe(false);
+    });
   });
 });

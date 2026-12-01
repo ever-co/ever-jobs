@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-01 — Lane-scan fix (T-2982)
+
+### Fix: a failed single-source search is not cached on GraphQL or on a multi-location REST search (T-2982)
+
+**Symptom.** Spec 5164 keeps a failed single-source result out of the search cache, but only on REST and only for one row: `JobsController` checked `perSource.length === 1 && !['ok', 'empty'].includes(perSource[0].reason)` (`apps/api/src/jobs/jobs.controller.ts:810-811` on develop `6c10f9d8`). A multi-location search reports one `LocatedSourceDiagnosticDto` per (source, location) (`apps/api/src/jobs/jobs.service.ts:1421`, `:1448`), so one source searched in two or more locations gave two or more rows and was cached even when every location failed. GraphQL `searchJobs` (`apps/api/src/jobs/jobs.resolver.ts:173-181`) checked only `completeness.complete === false` and the size bound, and a source that failed on its own does not make a crawl incomplete (`search-completeness.ts:68`). So with the cache on, a single-source search whose source was blocked, timed out, rate limited or circuit-open was cached as `[]` for the whole TTL, and every repeat returned `cached: true` with 0 jobs, even after the source recovered.
+
+**Fix.** New helpers in `apps/api/src/jobs/search-completeness.ts`: `failedSingleSourceReason(perSource)` returns the first reason that is neither `ok` nor `empty` when `perSource` is not empty and every row names the same site, else `null`; `isFailedSingleSourceResult(perSource)` is its boolean form. For a single row the answer is the one of the old check. `JobsController` uses it in place of the inline check (same log line, JSON and NDJSON), and `JobsResolver.searchJobs` calls it on `result.perSource` before `cacheService.set` and logs `Not caching a failed single-source result (<reason>)` as REST does. A fan-out over two or more sources is still cached when one of them fails, as before. A single source that failed in only one of its locations is not cached either.
+
+**Validation.** 29 new tests; 24 fail on develop and pass now. `search-completeness.spec.ts` (new `describe` "isFailedSingleSourceResult (T-2982)", 19 tests): every reason on one row, one site in two locations (both failed, one failed, ok and empty), two sites, empty, `null` and `undefined` (19 fail on develop: no such export). `jobs.resolver.cache-bound.spec.ts` (6 tests): a blocked single source with no jobs is served, not cached, and logged; a `partial` single source and one source with two timed-out locations are not cached (3 fail on develop); an `ok` or `empty` single source and a multi-source search with a failing source are still cached (guards). `jobs.controller.spec.ts`, next to "a failed single-source result is not written to cache" (4 tests): one site in two locations, both `fetch_error`, and one `ok` plus one `blocked`, are not cached (2 fail on develop); one site with `ok` plus `empty`, and two sites in two locations with one failing row, are still cached (guards). The existing single-row, multi-source and ok-result tests pass unchanged.
+
+**Files:** `apps/api/src/jobs/{search-completeness,jobs.controller,jobs.resolver}.ts`, `apps/api/src/jobs/__tests__/{search-completeness,jobs.resolver.cache-bound,jobs.controller}.spec.ts`, `.specify/specs/5164-search-deadline-override/spec.md` (amended cache-write guard), `docs/API_CHANGELOG.md` (Fixed entry), `docs/log.md`.
+
 ## 2026-11-28 — Lane-scan fix (T-2883)
 
 ### Fix: `POST /api/jobs/analyze` applies the `careerLevels` filter like `/search` (T-2883)

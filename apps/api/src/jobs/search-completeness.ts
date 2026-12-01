@@ -133,6 +133,46 @@ export function isFailedSourceReason(reason: ScrapeReason): boolean {
 }
 
 /**
+ * Per-source reasons a single-source result may be cached with (Spec 5164):
+ * the source answered in full. `partial` is not one of them.
+ */
+const CACHEABLE_SINGLE_SOURCE_REASONS: ReadonlySet<ScrapeReason> = new Set<ScrapeReason>(['ok', 'empty']);
+
+/**
+ * The first reason that makes a single-source result unfit for the search
+ * cache, or `null` when the result may be cached (T-2982, after Spec 5164).
+ *
+ * Returns a reason when `perSource` is not empty, every row names the same
+ * site, and at least one row's reason is neither `ok` nor `empty`. A
+ * multi-location search (Spec 1700) reports one row per (source, location),
+ * so one source searched in several locations gives several rows of one site.
+ * A fan-out over two or more sources is never refused here: there at least
+ * one failure is normal (e.g. `browser_unavailable` on a browser-less
+ * deployment), so refusing it would turn the cache off.
+ */
+export function failedSingleSourceReason(
+  perSource: ReadonlyArray<Pick<SourceDiagnosticDto, 'site' | 'reason'>> | null | undefined,
+): ScrapeReason | null {
+  if (!perSource || perSource.length === 0) return null;
+  const site = perSource[0].site;
+  if (!perSource.every((row) => row.site === site)) return null;
+  const failed = perSource.find((row) => !CACHEABLE_SINGLE_SOURCE_REASONS.has(row.reason));
+  return failed ? failed.reason : null;
+}
+
+/**
+ * Must this search result stay out of the cache because its one source failed
+ * (T-2982)? See {@link failedSingleSourceReason}. Cached, a blocked, timed-out,
+ * rate-limited or circuit-open source would be served as `[]` for the whole
+ * TTL, even after it recovers.
+ */
+export function isFailedSingleSourceResult(
+  perSource: ReadonlyArray<Pick<SourceDiagnosticDto, 'site' | 'reason'>> | null | undefined,
+): boolean {
+  return failedSingleSourceReason(perSource) !== null;
+}
+
+/**
  * The problem entry of one source that RAN (FR-20), or `null` when it ran
  * cleanly: a failure reason, `partial`, or `results_wanted` when an otherwise
  * clean source returned at least `resultsWanted` jobs (`resultsWanted`
