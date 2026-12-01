@@ -2,19 +2,29 @@ import { Site } from '@ever-jobs/models';
 
 /**
  * Extract the hostname from a raw string that may be a full URL, a protocol-
- * relative URL, or a bare domain.
+ * relative URL, or a domain without a scheme (with or without a port, path,
+ * query or fragment, e.g. `acme.com/careers`).
+ *
+ * A string that cannot be parsed as a host is returned trimmed.
  */
 function extractHost(domainOrUrl: string): string {
   const trimmed = domainOrUrl.trim();
-  if (/^https?:\/\//i.test(trimmed) || /^\/\//.test(trimmed)) {
-    try {
-      const url = new URL(trimmed.startsWith('//') ? `https:${trimmed}` : trimmed);
-      return url.hostname;
-    } catch {
-      // fall through to raw string
-    }
+  let candidate: string;
+  if (/^https?:\/\//i.test(trimmed)) {
+    candidate = trimmed;
+  } else if (trimmed.startsWith('//')) {
+    candidate = `https:${trimmed}`;
+  } else {
+    // No scheme (T-2984): parse it as an https URL so a path such as
+    // `acme.com/careers` does not stay on the host. A bare domain gives the
+    // same host as before.
+    candidate = `https://${trimmed}`;
   }
-  return trimmed;
+  try {
+    return new URL(candidate).hostname;
+  } catch {
+    return trimmed;
+  }
 }
 
 /**
@@ -62,6 +72,7 @@ export function deriveSiteToken(domainOrUrl: string): string {
  * - `boomsupersonic.com` → `boomsupersonic`
  * - `hyl.io` → `hyl_io`
  * - `https://www.boomsupersonic.com/careers` → `boomsupersonic`
+ * - `boomsupersonic.com/careers` → `boomsupersonic`
  */
 export function siteFromDomain(domainOrUrl: string): Site | undefined {
   const token = deriveSiteToken(domainOrUrl);
