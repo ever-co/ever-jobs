@@ -7,15 +7,39 @@ import {
   ScraperInputDto,
   JobResponseDto,
   JobPostDto,
-  LocationDto,
   CompensationDto,
   CompensationInterval,
   Site,
   DescriptionFormat,
 } from '@ever-jobs/models';
 import { createHttpClient, extractEmails, htmlToPlainText, markdownConverter, parseLocationList, toDateOnly } from '@ever-jobs/common';
-import { JOBICY_API_URL, JOBICY_HEADERS } from './jobicy.constants';
+import { JOBICY_API_URL, JOBICY_GEO_ALIASES, JOBICY_GEO_SLUGS, JOBICY_HEADERS } from './jobicy.constants';
 import { JobicyJob, JobicyApiResponse } from './jobicy.types';
+
+/** One location part as a Jobicy geo slug, or undefined when Jobicy has none. */
+function matchJobicyGeo(part: string): string | undefined {
+  const key = part.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!key) return undefined;
+  const slug = key.replaceAll(' ', '-');
+  if (JOBICY_GEO_SLUGS.has(slug)) return slug;
+  return JOBICY_GEO_ALIASES.get(key);
+}
+
+/**
+ * The Jobicy `geo` slug for a free-text location (T-2981), or undefined.
+ *
+ * Jobicy accepts only its own slugs (`JOBICY_GEO_SLUGS`) and answers any other
+ * `geo` — a city such as `New York` — with HTTP 400. The whole location is tried
+ * first (`Germany`, `Hong Kong`, `United States`), then its last comma-separated
+ * part, the country (`Berlin, Germany` gives `germany`).
+ */
+export function jobicyGeo(location: string | null | undefined): string | undefined {
+  if (!location) return undefined;
+  const whole = matchJobicyGeo(location);
+  if (whole) return whole;
+  const parts = location.split(',');
+  return parts.length > 1 ? matchJobicyGeo(parts.at(-1) ?? '') : undefined;
+}
 
 @SourcePlugin({
   site: Site.JOBICY,
@@ -41,7 +65,12 @@ export class JobicyService implements IScraper {
     };
 
     if (input.location) {
-      params.geo = input.location;
+      const geo = jobicyGeo(input.location);
+      if (geo) {
+        params.geo = geo;
+      } else {
+        this.logger.debug(`Jobicy has no geo for location "${input.location}"; searching without a location filter`);
+      }
     }
     if (input.searchTerm) {
       params.tag = input.searchTerm;
@@ -126,7 +155,7 @@ export class JobicyService implements IScraper {
       description,
       compensation,
       datePosted,
-      isRemote: (true) || locationParsed.remoteMentioned,
+      isRemote: true,
       jobLevel: raw.jobLevel ?? null,
       companyIndustry: raw.jobIndustry?.join(', ') ?? null,
       emails: extractEmails(description),
