@@ -404,6 +404,25 @@ describe('JobsService.assertSearchable (Spec 1721 / FR-13)', () => {
     expect(all[0]!.scraper.scrape).not.toHaveBeenCalled();
   });
 
+  it('throws the SAME BadRequestException the search would for a companyUrl that names no board (T-3007)', async () => {
+    const all = [recording(Site.GREENHOUSE, 'ats', { isAts: true })];
+    const service = createService(all);
+    const input = () =>
+      new ScraperInputDto({ companyUrl: 'https://boards.greenhouse.io/embed/job_board?token=s3cr3t' });
+
+    let pre: unknown;
+    try {
+      service.assertSearchable(input());
+    } catch (err) {
+      pre = err;
+    }
+    expect(pre).toBeInstanceOf(BadRequestException);
+    expect((pre as Error).message).toContain('`boards.greenhouse.io`');
+    expect((pre as Error).message).not.toContain('s3cr3t');
+    await expect(service.searchJobsWithDiagnostics(input())).rejects.toThrow((pre as Error).message);
+    expect(all[0]!.scraper.scrape).not.toHaveBeenCalled();
+  });
+
   it('throws for an unknown siteCategories value (callers that skipped ValidationPipe)', () => {
     const service = createService(plugins());
     expect(() =>
@@ -416,6 +435,9 @@ describe('JobsService.assertSearchable (Spec 1721 / FR-13)', () => {
     ['an unresolvable domain next to an explicit siteType', { companyDomain: ['nope.example'], siteType: [Site.LINKEDIN] }],
     ['an unresolvable domain with a canonical ATS companyUrl', { companyDomain: ['nope.example'], companyUrl: 'https://boards.greenhouse.io/acme' }],
     ['valid categories', { siteCategories: ['job-board', 'company'] }],
+    ['a Greenhouse embed companyUrl with ?for= (T-3007 guard)', { companyUrl: 'https://boards.greenhouse.io/embed/job_board?for=acme' }],
+    ['a companyUrl naming no board with an explicit companySlug (T-3007 guard)', { companyUrl: 'https://jobs.lever.co/', companySlug: 'acme' }],
+    ['a companyUrl naming no board with two selected sites (T-3007 guard)', { companyUrl: 'https://jobs.lever.co/', siteType: [Site.LEVER, Site.ASHBY] }],
   ])('accepts %s', (_label, extra) => {
     const service = createService(plugins());
     expect(() => service.assertSearchable(new ScraperInputDto(extra as Partial<ScraperInputDto>))).not.toThrow();

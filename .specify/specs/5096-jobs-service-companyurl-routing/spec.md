@@ -46,6 +46,7 @@ This fails legitimate requests where the caller knows the exact board URL (e.g. 
 | FR-4 | If `effectiveSites` is still empty after the `companyUrl` fallback, the existing `BadRequestException` for unresolved `companyDomain` values is thrown. | must |
 | FR-5 | When the request proceeds, unresolved `companyDomain` values are still reported as `bad_input` `SourceDiagnosticDto` rows. | must |
 | FR-6 | `companyUrl` values that do not match a known pattern are ignored; no new error is introduced for them. | must |
+| FR-7 | *Amended 2026-12-01 (T-3007):* a `companyUrl` on a known board host that gives a `site` but no `slug` (a Greenhouse `/embed/` URL without a non-empty `?for=`, or a bare host such as `https://jobs.lever.co/`) throws `BadRequestException` when the caller sent no `companySlug` and that site is the only selected site, since no board would be requested and the search would succeed with 0 jobs. The message names the host, never the URL (embed links carry a `token`). `assertSearchable` runs the same check, so `format=ndjson` answers 400 before streaming. An explicit `companySlug`, or two or more selected sites, is unchanged. | must |
 
 ## 6. Non-Functional Requirements
 
