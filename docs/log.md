@@ -5,6 +5,10 @@
 
 ---
 
+## 2026-12-02 — Cerulean job search (Spec 1762)
+
+Added a credential-free source for luxury-industry openings, with source attribution and the original listing URLs.
+
 ## 2026-12-01 — Lead-lane review follow-up (T-3019)
 
 ### Test: the Spec 1689 linear-time tests of seven company plugins check growth, not milliseconds (T-3019)

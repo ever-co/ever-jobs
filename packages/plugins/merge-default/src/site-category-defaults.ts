@@ -132,6 +132,7 @@ const PAIRS: ReadonlyArray<readonly [Site, MergeCategory]> = [
 
   // ─── Niche / vertical boards ────────────────────────────────────────
   [Site.HACKERNEWS, 'niche'],
+  [Site.CERULEAN, 'niche'],
   [Site.LANDINGJOBS, 'niche'],
   [Site.FINDWORK, 'niche'],
   [Site.JOBDATAAPI, 'niche'],

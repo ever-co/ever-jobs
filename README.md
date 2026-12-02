@@ -38,6 +38,7 @@ It is also used by our other platform, **Ever® Hust™ — The Anti-Hustle Care
 | **We Work Remotely**        | RSS feed               | Global (remote)                     |
 | **USAJobs**                 | REST API (API key)     | US (government jobs)                |
 | **Adzuna**                  | REST API (API key)     | 12+ countries                       |
+| **[Cerulean](https://ceruleanjobs.com/about/developers/)** | REST API (public) | Global (luxury industry) |
 | **Reed**                    | REST API (API key)     | UK                                  |
 | **Jooble**                  | REST API (API key)     | 70+ countries                       |
 | **CareerJet**               | REST API (affiliate)   | 80+ countries                       |
