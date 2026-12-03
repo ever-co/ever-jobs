@@ -344,6 +344,7 @@ const SOURCES: SourceInfo[] = [
   { name: 'Glassdoor', id: 'glassdoor', type: 'job_board', requires_company_slug: false, description: 'Job board with company reviews and salary data' },
   { name: 'ZipRecruiter', id: 'zip_recruiter', type: 'job_board', requires_company_slug: false, description: 'AI-powered job matching platform' },
   { name: 'Google Jobs', id: 'google', type: 'job_board', requires_company_slug: false, description: 'Google job search aggregator' },
+  { name: 'Cerulean', id: 'cerulean', type: 'job_board', requires_company_slug: false, description: 'Jobs at luxury houses worldwide' },
   { name: 'Dice', id: 'dice', type: 'job_board', requires_company_slug: false, description: 'Technology-focused job board' },
   { name: 'SimplyHired', id: 'simplyhired', type: 'job_board', requires_company_slug: false, description: 'General job search engine' },
   { name: 'Monster', id: 'monster', type: 'job_board', requires_company_slug: false, description: 'One of the original job boards' },

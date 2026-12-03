@@ -10,6 +10,7 @@
 import { FourDayWeekModule } from './source-4dayweek';
 import { AcademiccareersModule } from './source-academiccareers';
 import { AdzunaModule } from './source-adzuna';
+import { CeruleanModule } from './source-cerulean';
 import { AndroidjobsModule } from './source-androidjobs';
 import { ArbeitnowModule } from './source-arbeitnow';
 import { ArbeitsagenturModule } from './source-arbeitsagentur';
@@ -1972,6 +1973,7 @@ export const ALL_SOURCE_MODULES = [
   FourDayWeekModule,
   AcademiccareersModule,
   AdzunaModule,
+  CeruleanModule,
   AndroidjobsModule,
   ArbeitnowModule,
   ArbeitsagenturModule,

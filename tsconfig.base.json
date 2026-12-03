@@ -1125,6 +1125,7 @@
       "@ever-jobs/source-ats-teamtailor": ["packages/plugins/source-ats-teamtailor/src/index.ts"],
       "@ever-jobs/source-usajobs": ["packages/plugins/source-usajobs/src/index.ts"],
       "@ever-jobs/source-adzuna": ["packages/plugins/source-adzuna/src/index.ts"],
+      "@ever-jobs/source-cerulean": ["packages/plugins/source-cerulean/src/index.ts"],
       "@ever-jobs/source-reed": ["packages/plugins/source-reed/src/index.ts"],
       "@ever-jobs/source-jooble": ["packages/plugins/source-jooble/src/index.ts"],
       "@ever-jobs/source-jsonld": ["packages/plugins/source-jsonld/src/index.ts"],

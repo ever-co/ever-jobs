@@ -428,7 +428,7 @@ export class SearchCommand extends CommandRunner {
   @Option({ flags: '--stdin', description: 'Read JSON input from stdin (for LLM/programmatic usage)' })
   parseStdin(): boolean { return true; }
 
-  @Option({ flags: '-s, --site [sites...]', description: 'Sites to search: linkedin, indeed, glassdoor, zip_recruiter, google, bayt, naukri, bdjobs, internshala, exa, upwork, ashby, greenhouse, lever, workable, smartrecruiters, rippling, workday' })
+  @Option({ flags: '-s, --site [sites...]', description: 'Sites to search: cerulean, linkedin, indeed, glassdoor, zip_recruiter, google, bayt, naukri, bdjobs, internshala, exa, upwork, ashby, greenhouse, lever, workable, smartrecruiters, rippling, workday' })
   parseSite(val: string, acc?: string[]): string[] {
     return (acc ?? []).concat(val);
   }

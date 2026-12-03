@@ -34,6 +34,7 @@ import { RecruiteeModule } from '@ever-jobs/source-ats-recruitee';
 import { TeamtailorModule } from '@ever-jobs/source-ats-teamtailor';
 import { UsajobsModule } from '@ever-jobs/source-usajobs';
 import { AdzunaModule } from '@ever-jobs/source-adzuna';
+import { CeruleanModule } from '@ever-jobs/source-cerulean';
 import { ReedModule } from '@ever-jobs/source-reed';
 import { JoobleModule } from '@ever-jobs/source-jooble';
 import { CareerJetModule } from '@ever-jobs/source-careerjet';
@@ -178,12 +179,18 @@ import { ClojurejobsModule } from '@ever-jobs/source-clojurejobs';
 // Phase 26: Sustainability & niche expansion
 import { EcojobsModule } from '@ever-jobs/source-ecojobs';
 import { AnalyticsModule } from '@ever-jobs/analytics';
+import { PluginModule } from '@ever-jobs/plugin';
+import { AppConfigModule } from '../../api/src/config/config.module';
+import { MetricsModule } from '../../api/src/metrics/metrics.module';
 import { JobsService } from '../../api/src/jobs/jobs.service';
 import { SearchCommand } from './commands/search.command';
 import { CompareCommand } from './commands/compare.command';
 
 @Module({
   imports: [
+    AppConfigModule,
+    MetricsModule,
+    PluginModule,
     // Search-based sources
     LinkedInModule,
     IndeedModule,
@@ -225,6 +232,7 @@ import { CompareCommand } from './commands/compare.command';
     // API-key sources (Tier 1.5)
     UsajobsModule,
     AdzunaModule,
+    CeruleanModule,
     ReedModule,
     JoobleModule,
     CareerJetModule,
