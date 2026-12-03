@@ -7,7 +7,7 @@
 
 ## 2026-12-02 — Cerulean job search (Spec 1762)
 
-Added a credential-free source for luxury-industry openings, with source attribution and the original listing URLs.
+Added a credential-free source for luxury-industry openings, with source attribution and referral links to the original listings.
 
 ## 2026-12-01 — Lead-lane review follow-up (T-3019)
 

@@ -37,13 +37,29 @@ describe('CeruleanService', () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({
       id: 'cerulean-watchmaker', title: 'Watchmaker', companyName: 'Example House', site: Site.CERULEAN,
-      jobUrl: raw.url, description: raw.description, jobLevel: 'senior', department: 'production',
+      jobUrl: raw.url + '?utm_source=ever-jobs&utm_medium=feed&utm_campaign=jobs-feed', description: raw.description, jobLevel: 'senior', department: 'production',
       companyIndustry: 'watches-horology', jobType: [JobType.FULL_TIME], employmentType: 'full-time',
       location: { city: 'Geneva', state: 'Geneva', country: 'Switzerland' }, datePosted: '2025-04-05',
       datePostedAt: '2025-04-05T08:30:15.000Z', datePostedBasis: 'timestamp', datePostedPrecision: 'exact',
     });
     expect(jobs[0].jobUrlDirect).toBeUndefined();
     expect(jobs[0].isRemote).toBeUndefined();
+  });
+
+  it('tags only the listing link and preserves its other query parameters, fragment and identifier', async () => {
+    const raw = listing('buyer');
+    raw.url += '?locale=en&tag=a&tag=b&utm_source=old&utm_source=older#apply';
+    get.mockResolvedValueOnce(page([raw]));
+    const { jobs } = await service.scrape(new ScraperInputDto({ resultsWanted: 1 }));
+    const link = new URL(jobs[0].jobUrl);
+    expect(jobs[0].id).toBe('cerulean-buyer');
+    expect(link.pathname).toBe('/jobs/buyer/');
+    expect(link.searchParams.getAll('utm_source')).toEqual(['ever-jobs']);
+    expect(link.searchParams.get('utm_medium')).toBe('feed');
+    expect(link.searchParams.get('utm_campaign')).toBe('jobs-feed');
+    expect(link.searchParams.get('locale')).toBe('en');
+    expect(link.searchParams.getAll('tag')).toEqual(['a', 'b']);
+    expect(link.hash).toBe('#apply');
   });
 
   it('lists globally by default and advances by raw rows across duplicates and malformed listings', async () => {

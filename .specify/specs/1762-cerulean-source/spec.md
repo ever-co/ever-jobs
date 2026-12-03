@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Date | 2026-12-02 |
 
-People searching Ever Jobs can select `cerulean` to find openings at luxury houses worldwide. The source reads Cerulean's public search API over HTTPS without credentials. It preserves the listing URL supplied by Cerulean and identifies the source on each result.
+People searching Ever Jobs can select `cerulean` to find openings at luxury houses worldwide. The source reads Cerulean's public search API over HTTPS without credentials. It links to the listing supplied by Cerulean and identifies the source on each result. Outgoing listing links carry `utm_source=ever-jobs`, `utm_medium=feed` and `utm_campaign=jobs-feed` while preserving other query parameters and the fragment. The source ID comes from the listing slug.
 
 ## Acceptance criteria
 

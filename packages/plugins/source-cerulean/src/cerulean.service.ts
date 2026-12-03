@@ -54,6 +54,10 @@ function mapListing(raw: z.infer<typeof listingSchema>, now: number, cutoff?: nu
     return null;
   }
 
+  const jobUrl = new URL(raw.url);
+  jobUrl.searchParams.set('utm_source', 'ever-jobs');
+  jobUrl.searchParams.set('utm_medium', 'feed');
+  jobUrl.searchParams.set('utm_campaign', 'jobs-feed');
   const jobType = raw.employmentType && getJobTypeFromString(raw.employmentType);
   return new JobPostDto({
     id: 'cerulean-' + raw.slug,
@@ -61,7 +65,7 @@ function mapListing(raw: z.infer<typeof listingSchema>, now: number, cutoff?: nu
     title: raw.title,
     companyName: raw.brand.name || null,
     companyLogo: raw.brand.logoUrl || null,
-    jobUrl: raw.url,
+    jobUrl: jobUrl.href,
     description: raw.description || null,
     location: raw.city || raw.region || raw.country
       ? new LocationDto({ city: raw.city || null, state: raw.region || null, country: raw.country || null })
